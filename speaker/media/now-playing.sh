@@ -19,6 +19,9 @@ answer() {
   fi
 }
 
+# stopping this script must also stop the alice-text pipeline below
+# (start-stop-daemon -b gives us our own process group)
+trap 'trap - TERM; kill 0' TERM
 while :; do
   "$D/bin/alice-text" | while read -r line; do
     case "$line" in
@@ -35,6 +38,7 @@ while :; do
         "$D/bin/alice-say" "$text"
         ( sleep 8; rm -f /tmp/soloist-say ) & ;;
     esac
-  done
+  done &
+  wait $!   # in the background: a TERM trap fires during wait, not during a pipeline
   sleep 2
 done

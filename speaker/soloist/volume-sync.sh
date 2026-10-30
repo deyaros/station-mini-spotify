@@ -40,6 +40,7 @@ while :; do
     # remember what Master actually became (percent -> 0..255 -> percent may
     # round by 1), or the poller would push the rounded value back to Spotify
     master > "$LAST"
-  done
+  done &
+  wait $!   # in the background: a TERM trap fires during wait, not during a pipeline
   sleep 3
 done

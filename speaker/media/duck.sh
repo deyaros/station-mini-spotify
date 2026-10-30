@@ -23,12 +23,16 @@ duck_on() {
 }
 
 duck_off
+# stopping this script must also stop the alice-text pipeline below
+# (start-stop-daemon -b gives us our own process group)
+trap 'trap - TERM; duck_off; kill 0' TERM
 while :; do
   "$D/bin/alice-text" | while read -r line; do
     case "$line" in
       "@state 1"|"@state 2") duck_on ;;     # listening, speaking
       "@state 0") [ -f "$MARK" ] && duck_off ;;
     esac
-  done
+  done &
+  wait $!   # in the background: a TERM trap fires during wait, not during a pipeline
   sleep 2
 done
