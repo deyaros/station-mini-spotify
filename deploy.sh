@@ -35,11 +35,13 @@ $A shell '/data/opt/bin/yse install ent:curl ent:jq ent:gawk' >/dev/null
 $A shell '/data/opt/soloist/soloist.sh stop 2>/dev/null; /data/opt/airplay/airplay.sh stop 2>/dev/null; mkdir -p /data/opt/soloist/etc /data/opt/soloist/data /data/opt/airplay/etc /data/opt/bin /data/opt/media/bin; chmod 700 /data/opt/soloist/etc'
 $A push "$STAGE/media/bin" /data/opt/media/ >/dev/null
 $A push "$HERE/speaker/media/duck.sh" /data/opt/media/duck.sh >/dev/null
+$A push "$HERE/speaker/media/now-playing.sh" /data/opt/media/now-playing.sh >/dev/null
 $A push "$HERE/speaker/media/asoundrc" /data/opt/media/.asoundrc >/dev/null
 $A push "$STAGE/soloist/." /data/opt/soloist/ >/dev/null
 $A push "$HERE/speaker/soloist/soloist-wrapper" /data/opt/soloist/bin/soloist >/dev/null
 $A push "$HERE/speaker/soloist/soloist.sh" /data/opt/soloist/soloist.sh >/dev/null
 $A push "$HERE/speaker/soloist/airplay-guard.sh" /data/opt/soloist/scripts/airplay-guard.sh >/dev/null
+$A push "$HERE/speaker/soloist/volume-sync.sh" /data/opt/soloist/scripts/volume-sync.sh >/dev/null
 $A push "$KEYS" /data/opt/soloist/etc/keys.env >/dev/null
 $A push "$STAGE/airplay/bin" /data/opt/airplay/ >/dev/null
 for f in shairport.conf dbus.conf avahi.conf; do
@@ -58,7 +60,7 @@ $A shell '
   chmod 755 /data/opt/soloist/bin/* /data/opt/soloist/lib64/ld-linux-aarch64.so.1 \
             /data/opt/soloist/soloist.sh /data/opt/soloist/scripts/*.sh \
             /data/opt/airplay/bin/* /data/opt/airplay/*.sh /data/opt/bin/airplay-watchdog.sh \
-            /data/opt/media/bin/* /data/opt/media/duck.sh
+            /data/opt/media/bin/* /data/opt/media/*.sh
   mount -o remount,rw /
   for f in S99soloist S99airplay S99zzairplaywd; do
     cp /data/opt/$f /etc/init.d/$f && chmod 755 /etc/init.d/$f

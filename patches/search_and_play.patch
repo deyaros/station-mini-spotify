@@ -13,23 +13,26 @@
 -[ -f "$API_CONF" ] || API_CONF="/data/opt/soloist/spotify_api.conf"
 +CURL_BIN="/opt/bin/curl"
 +API_CONF="$BASE_DIR/etc/keys.env"
-@@ -50,0 +54,6 @@
+@@ -50,0 +54,9 @@
++    *" альбом "*)
++        # "иван дорн альбом otd": album OTD by Ivan Dorn
++        TYPE="album"; ARTIST="${TERM%% альбом *}"; TERM="${TERM#* альбом }" ;;
 +    "мои лайки"|"лайки"|"мои любимые"*|"любимые"*|"избранное"|"мое избранное"|"моё избранное"|"мои понравившиеся"*|"понравившиеся"*)
 +        TYPE="liked" ;;
 +    "мой плейлист "*)
 +        TYPE="playlist"; TERM="${TERM#* }"; TERM="${TERM#* }" ;;
 +    "плейлист "*|"плейлиста "*)
 +        TYPE="playlist"; TERM="${TERM#* }" ;;
-@@ -78,0 +88,2 @@
+@@ -78,0 +91,2 @@
 +SPOTIFY_CLIENT_ID=$CLIENT_ID
 +SPOTIFY_CLIENT_SECRET=$CLIENT_SECRET
-@@ -85 +96,4 @@
+@@ -85 +99,4 @@
 -CURL_OPTS="--resolve api.spotify.com:443:5.175.161.40 --resolve accounts.spotify.com:443:5.175.161.40 -s"
 +# Web API refuses RU IPs: go through our own VPN (moviebot-xray relay on the NAS)
 +CURL_OPTS="-s -m 10 --socks5-hostname 192.168.8.111:10808"
 +JQ=/opt/bin/jq
 +GAWK=/opt/bin/gawk
-@@ -86,0 +101,103 @@
+@@ -86,0 +104,103 @@
 +SAY=/data/opt/media/bin/alice-say
 +
 +# Alice says what she is about to play (her own voice, cloud TTS). The voice
@@ -133,7 +136,49 @@
 +    fi
 +fi
 +
-@@ -211,3 +328,8 @@
+@@ -113,0 +234,3 @@
++# the artist goes into the query too: Spotify maps "иван дорн" to Ivan Dorn
++QTERM="$TERM${ARTIST:+ $ARTIST}"
++
+@@ -115 +238 @@
+-ENCODED=$(echo "$TERM" | awk 'BEGIN {
++ENCODED=$(echo "$QTERM" | awk 'BEGIN {
+@@ -132 +255 @@
+-echo "[search] Querying Spotify API: term='$TERM', type='$TYPE'..." >> "$LOG"
++echo "[search] Querying Spotify API: term='$TERM'${ARTIST:+ artist='$ARTIST'}, type='$TYPE'..." >> "$LOG"
+@@ -192,0 +316,28 @@
++# Albums: best match of the album title, compared as is and transliterated
++# (Alice hears "OTD" as "отд"); Spotify's own order breaks ties.
++pick_album() {
++    $JQ -r '.albums.items[]? | select(. != null) | [.uri, .name] | @tsv' |
++    SEARCH_TERM="$TERM" LC_ALL=ru_RU.UTF-8 $GAWK -F'\t' '
++    function norm(s,   i, c, o) {
++        s = tolower(s); o = ""
++        for (i = 1; i <= length(s); i++) {
++            c = substr(s, i, 1)
++            if (c in T) c = T[c]
++            if (c ~ /[a-z0-9]/) o = o c
++        }
++        return o
++    }
++    BEGIN {
++        n = split("а=a|б=b|в=v|г=g|д=d|е=e|ё=e|ж=zh|з=z|и=i|й=y|к=k|л=l|м=m|н=n|о=o|п=p|р=r|с=s|т=t|у=u|ф=f|х=h|ц=c|ч=ch|ш=sh|щ=sch|ъ=|ы=y|ь=|э=e|ю=yu|я=ya", m, "|")
++        for (i = 1; i <= n; i++) { split(m[i], kv, "="); T[kv[1]] = kv[2] }
++        q = norm(ENVIRON["SEARCH_TERM"]); best = -1
++    }
++    {
++        name = norm($2); s = 10 - NR
++        if (name == q) s += 100
++        else if (q != "" && (index(name, q) || index(q, name))) s += 50
++        if (s > best) { best = s; uri = $1 }
++    }
++    END { if (uri != "") print uri }'
++}
++
+@@ -194,0 +346,2 @@
++elif [ "$TYPE" = "album" ]; then
++    URI=$(printf '%s' "$SEARCH_RESP" | pick_album)
+@@ -211,3 +364,8 @@
 -    echo "[search] SUCCESS: Found URI '$URI' -> sending to Soloist" >> "$LOG"
 -    run_soloist ctl -w 127.0.0.1:9090 activate >/dev/null 2>&1 || true
 -    run_soloist ctl -w 127.0.0.1:9090 play "$URI"
@@ -145,7 +190,7 @@
 +          (.playlists.items[]? | select(. != null and .uri == $u) | "плейлист «\(.name)»") ]
 +        | first // empty' 2>/dev/null)
 +    play_uri "$URI" "Включаю${WHAT:+: $WHAT}"
-@@ -216,2 +338 @@
+@@ -216,2 +374 @@
 -    run_soloist ctl -w 127.0.0.1:9090 activate >/dev/null 2>&1 || true
 -    run_soloist ctl -w 127.0.0.1:9090 play
 +    say "Не нашла «$TERM» в Спотифай"

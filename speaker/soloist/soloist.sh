@@ -37,7 +37,8 @@ start() {
   if ! alive soloist; then
     . "$D/etc/keys.env"
     [ -n "$SPAK" ] || { echo "no SPAK in $D/etc/keys.env" >&2; return 1; }
-    # glibc.pthread.rseq=0: kernel 4.9 has no rseq and logs every attempt
+    # glibc.pthread.rseq=0: kernel 4.9 has no rseq and logs every attempt.
+    # -i: start at the speaker's current volume, not override it (volume-sync.sh)
     HOME=$D/data \
     APULSE_PLAYBACK_DEVICE=plughw:Loopback,0,0 \
     GLIBC_TUNABLES=glibc.pthread.rseq=0 \
@@ -46,7 +47,7 @@ start() {
       -c 'exec "$@" >>'"$LOG"' 2>&1' sh \
       "$D/lib64/ld-linux-aarch64.so.1" --library-path "$D/lib64" "$D/bin/soloist.bin" \
       -n "$NAME" -k "$SPAK" -D "$D/data" -C /tmp/soloist-cache -z 100 \
-      -w 127.0.0.1:9090 -i 50
+      -w 127.0.0.1:9090 -i "$(amixer -c 0 sget Master | awk -F'[][%]' '/%/ { print $2; exit }')"
     # if memory runs out, Soloist goes first, not Alice
     sleep 1
     alive soloist && echo 1000 > "/proc/$(cat "$RUN/soloist.pid")/oom_score_adj"
@@ -59,15 +60,23 @@ start() {
   if ! alive guard && [ -x "$D/scripts/airplay-guard.sh" ]; then
     start-stop-daemon -S -b -m -p "$RUN/guard.pid" -x "$D/scripts/airplay-guard.sh"
   fi
+  # one volume: the Spotify slider follows Alice's volume and vice versa
+  if ! alive volsync && [ -x "$D/scripts/volume-sync.sh" ]; then
+    start-stop-daemon -S -b -m -p "$RUN/volsync.pid" -x "$D/scripts/volume-sync.sh"
+  fi
   # music gets quieter while Alice listens
   if ! alive duck && [ -x /data/opt/media/duck.sh ]; then
     start-stop-daemon -S -b -m -p "$RUN/duck.pid" -x /data/opt/media/duck.sh
+  fi
+  # "что сейчас играет?" answered for Spotify and AirPlay
+  if ! alive nowplay && [ -x /data/opt/media/now-playing.sh ]; then
+    start-stop-daemon -S -b -m -p "$RUN/nowplay.pid" -x /data/opt/media/now-playing.sh
   fi
 }
 
 stop() {
   # guard: its "soloist ctl trace" child exits by itself once Soloist is gone
-  for n in duck guard bridge soloist; do
+  for n in nowplay volsync duck guard bridge soloist; do
     alive $n && kill "$(cat "$RUN/$n.pid")" 2>/dev/null
     rm -f "$RUN/$n.pid"
   done
@@ -87,7 +96,7 @@ case "$1" in
   stop)    stop ;;
   restart) stop; sleep 1; start ;;
   status)
-    for n in soloist bridge loop guard duck; do
+    for n in soloist bridge loop guard duck volsync nowplay; do
       if alive $n; then echo "$n: running ($(cat "$RUN/$n.pid"))"; else echo "$n: stopped"; fi
     done ;;
   *) echo "usage: $0 start|stop|restart|status"; exit 1 ;;
