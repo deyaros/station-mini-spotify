@@ -2,7 +2,8 @@
 # Fetch soloist-bridge and its helper scripts from Horohi/soloist-station-lite
 # at a pinned commit (that repository has no license, so its code is not part
 # of this one), apply our patches (search script: own proxy, likes, playlists,
-# spoken answers; bridge: don't cancel our own announcements) and build the
+# spoken answers; bridge: don't cancel our own announcements, leave FM radio
+# stations to Alice; "play" / "плей" / "сними с паузы" resume) and build the
 # bridge as a static aarch64 binary in a throwaway Alpine container.
 # usage: tools/fetch-bridge.sh OUT        (needs git, docker)
 set -eu
@@ -16,7 +17,9 @@ trap 'rm -rf "$WORK"' EXIT
 git clone -q "$REPO" "$WORK/src"
 git -C "$WORK/src" checkout -q "$COMMIT"
 (cd "$WORK/src" && patch -p1 < "$HERE/patches/search_and_play.patch" \
-                && patch -p1 < "$HERE/patches/soloist-bridge-own-speech.patch")
+                && patch -p1 < "$HERE/patches/soloist-bridge-own-speech.patch" \
+                && patch -p1 < "$HERE/patches/soloist-bridge-alice-radio.patch" \
+                && patch -p1 < "$HERE/patches/soloist-bridge-play.patch")
 
 mkdir -p "$OUT/bin" "$OUT/scripts"
 cp "$WORK/src/scripts/search_and_play.sh" "$WORK/src/scripts/toggle.sh" "$OUT/scripts/"

@@ -1,0 +1,48 @@
+--- a/src/soloist-bridge.c
++++ b/src/soloist-bridge.c
+@@ -571,6 +571,34 @@
+         if (i > 0 && is_word_byte((uint8_t)haystack[i - 1])) continue;
+         if (i + nlen < hlen && is_word_byte((uint8_t)haystack[i + nlen])) continue;
+         if (mem_equal(haystack + i, needle, nlen)) return 1;
++    }
++    return 0;
++}
++
++/* station-mini-spotify: "включи радио Орфей" / "радио Европа плюс" is an FM
++ * station, Alice plays it herself. Spotify radio stays ours: "включи радио",
++ * "радио по этому треку", "радио исполнителя", "моё радио". */
++static int is_named_radio(const char *lower) {
++    static const char *const ours[] = {
++        "по", "этого", "этой", "этому", "на", "от", "к", "из", "исполнителя", "артиста",
++        "группы", "похожее", "пожалуйста", 0
++    };
++    unsigned long hlen = str_len(lower);
++    for (unsigned long i = 0; i + 10 <= hlen; i++) {
++        if (i > 0 && is_word_byte((uint8_t)lower[i - 1])) continue;
++        if (!mem_equal(lower + i, "радио", 10)) continue;
++        if (i + 10 < hlen && is_word_byte((uint8_t)lower[i + 10])) continue;
++        /* the next word, if any */
++        unsigned long j = i + 10;
++        while (j < hlen && !is_word_byte((uint8_t)lower[j])) j++;
++        if (j >= hlen) return 0;
++        unsigned long k = j;
++        while (k < hlen && is_word_byte((uint8_t)lower[k])) k++;
++        for (int n = 0; ours[n]; n++) {
++            unsigned long len = str_len(ours[n]);
++            if (len == k - j && mem_equal(lower + j, ours[n], len)) return 0;
++        }
++        return 1;
+     }
+     return 0;
+ }
+@@ -822,6 +850,10 @@
+             log_msg("[bridge] Household smart command, ignoring\n");
+             return;
+         }
++        if (is_named_radio(lower_buf)) {
++            log_msg("[bridge] Radio station, leaving it to Alice\n");
++            return;
++        }
+ 
+         trigger_alice_suppression(quasar_fd, 4000);
+         spotify_is_active = 1;

@@ -1,0 +1,38 @@
+diff --git a/src/soloist-bridge.c b/src/soloist-bridge.c
+index c85b89b..68040d3 100644
+--- a/src/soloist-bridge.c
++++ b/src/soloist-bridge.c
+@@ -702,13 +702,13 @@ static void handle_voice_recognition(int quasar_fd, const char *text, unsigned l
+     // An explicit catalog search ("включи песню ...") must not be hijacked by control words in the title
+     if (!is_explicit_search(lower_buf)) {
+         // Check PAUSE / STOP keywords (Instant Action)
+-        if (str_contains(lower_buf, "пауз") ||
++        if (!str_contains(lower_buf, "с паузы") && (str_contains(lower_buf, "пауз") ||
+             str_contains(lower_buf, "стоп") ||
+             str_contains(lower_buf, "хватит") ||
+             str_contains(lower_buf, "замолчи") ||
+             str_contains(lower_buf, "останови") ||
+             str_contains(lower_buf, "выключи музыку") ||
+-            str_contains(lower_buf, "отключи музыку")) {
++            str_contains(lower_buf, "отключи музыку"))) {
+             log_msg("[bridge] Action: PAUSE\n");
+             trigger_alice_suppression(quasar_fd, 3000);
+             spotify_is_active = 0;
+@@ -781,6 +781,8 @@ static void handle_voice_recognition(int quasar_fd, const char *text, unsigned l
+             str_has_word(lower_buf, "играй") ||
+             str_has_word_prefix(lower_buf, "возобнов") ||
+             str_has_word(lower_buf, "заиграй") ||
++            str_has_word(lower_buf, "play") || str_has_word(lower_buf, "плей") ||
++            str_has_word(lower_buf, "плэй") || str_contains(lower_buf, "с паузы") ||
+             str_contains(lower_buf, "вруби музыку") ||
+             (str_contains(lower_buf, "включи") && str_contains(lower_buf, "музык"))) {
+             log_msg("[bridge] Action: RESUME\n");
+@@ -1133,6 +1135,8 @@ void _start(void) {
+                                         str_has_word(lower_check, "играй") ||
+                                         str_has_word_prefix(lower_check, "возобнов") ||
+                                         str_has_word(lower_check, "заиграй") ||
++                                        str_has_word(lower_check, "play") || str_has_word(lower_check, "плей") ||
++                                        str_has_word(lower_check, "плэй") || str_contains(lower_check, "с паузы") ||
+                                         str_contains(lower_check, "цензур") ||
+                                         str_contains(lower_check, "без мата") ||
+                                         str_contains(lower_check, "с матом") ||

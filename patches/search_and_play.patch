@@ -13,7 +13,27 @@
 -[ -f "$API_CONF" ] || API_CONF="/data/opt/soloist/spotify_api.conf"
 +CURL_BIN="/opt/bin/curl"
 +API_CONF="$BASE_DIR/etc/keys.env"
-@@ -50,0 +54,9 @@
+@@ -38,0 +42,14 @@
++# like / radio / shuffle phrases belong to spotify-voice.sh: "поставь лайк" and
++# "включи радио" are not searches for a song
++if /data/opt/media/spotify-voice.sh --match "$CLEAN"; then
++    echo "[search] '$CLEAN' is handled by spotify-voice.sh" >> "$LOG"
++    exit 0
++fi
++
++# "поставь на скачивание фильм ..." is for the media server, not a song
++case "$CLEAN" in
++    *" на скачивание"*|*" на загрузку"*|*" на закачку"*|*" в загрузки"*)
++        echo "[search] '$CLEAN' is a download request, not music" >> "$LOG"
++        exit 0 ;;
++esac
++
+@@ -50 +67,13 @@
+-        TYPE="track"; TERM="${TERM#* }" ;;
++        TYPE="track"; SONG=1; TERM="${TERM#* }" ;;
++    *" группу"|*" группа"|*" группы")
++        # "the smile группу": the word order came out backwards
++        TYPE="artist"; TERM="${TERM% *}" ;;
 +    *" альбом "*)
 +        # "иван дорн альбом otd": album OTD by Ivan Dorn
 +        TYPE="album"; ARTIST="${TERM%% альбом *}"; TERM="${TERM#* альбом }" ;;
@@ -23,16 +43,28 @@
 +        TYPE="playlist"; TERM="${TERM#* }"; TERM="${TERM#* }" ;;
 +    "плейлист "*|"плейлиста "*)
 +        TYPE="playlist"; TERM="${TERM#* }" ;;
-@@ -78,0 +91,2 @@
+@@ -57,0 +87,2 @@
++    # Soloist was restarted while paused: continue what played before
++    "$BASE_DIR/scripts/resume.sh" pending && exit 0
+@@ -65,4 +96,4 @@
+-    # If nothing was playing, fall through and search popular hits
+-    TERM="top hits"
+-    TYPE="track"
+-    echo "[search] Nothing was active, searching '$TERM'..." >> "$LOG"
++    # If nothing was playing, fall through to the liked songs
++    TERM="мои лайки"
++    TYPE="liked"
++    echo "[search] Nothing was active, playing the liked songs..." >> "$LOG"
+@@ -78,0 +110,2 @@
 +SPOTIFY_CLIENT_ID=$CLIENT_ID
 +SPOTIFY_CLIENT_SECRET=$CLIENT_SECRET
-@@ -85 +99,4 @@
+@@ -85 +118,4 @@
 -CURL_OPTS="--resolve api.spotify.com:443:5.175.161.40 --resolve accounts.spotify.com:443:5.175.161.40 -s"
 +# Web API refuses RU IPs: go through our own VPN (moviebot-xray relay on the NAS)
 +CURL_OPTS="-s -m 10 --socks5-hostname 192.168.8.111:10808"
 +JQ=/opt/bin/jq
 +GAWK=/opt/bin/gawk
-@@ -86,0 +104,103 @@
+@@ -86,0 +123,103 @@
 +SAY=/data/opt/media/bin/alice-say
 +
 +# Alice says what she is about to play (her own voice, cloud TTS). The voice
@@ -136,17 +168,46 @@
 +    fi
 +fi
 +
-@@ -113,0 +234,3 @@
+@@ -113,0 +253,24 @@
++# "группа X песня Y" / "песню Y группы X": song Y by artist X
++SPLIT=$(printf '%s\n' "$TYPE|$TERM" | LC_ALL=ru_RU.UTF-8 $GAWK -F'|' '
++    $1 == "artist" && match($2, / (песня|песню|трек) /) { print substr($2, 1, RSTART - 1) "|" substr($2, RSTART + RLENGTH); exit }
++    $1 == "track" && match($2, / (группы|исполнителя|певца|певицы) /) { print substr($2, RSTART + RLENGTH) "|" substr($2, 1, RSTART - 1); exit }')
++if [ -n "$SPLIT" ]; then
++    TYPE="track"; SONG=1; ARTIST="${SPLIT%%|*}"; TERM="${SPLIT#*|}"
++fi
++
++# Names Alice mishears ("пятница" for 5'nizza): data/aliases, "heard = real" per line
++ALIASES="$BASE_DIR/data/aliases"
++if [ -s "$ALIASES" ]; then
++    unalias_words() {
++        printf '%s\n' "$1" | LC_ALL=ru_RU.UTF-8 $GAWK -v file="$ALIASES" '
++            BEGIN { while ((getline l < file) > 0) if (split(l, kv, / *= */) == 2 && kv[1] !~ /^#/) A[tolower(kv[1])] = kv[2] }
++            { s = " " $0 " "; for (k in A) { i = index(s, " " k " "); if (i) s = substr(s, 1, i) A[k] substr(s, i + length(k) + 1) }
++              gsub(/^ | $/, "", s); print s }'
++    }
++    TERM=$(unalias_words "$TERM")
++    [ -z "$ARTIST" ] || ARTIST=$(unalias_words "$ARTIST")
++fi
++
 +# the artist goes into the query too: Spotify maps "иван дорн" to Ivan Dorn
 +QTERM="$TERM${ARTIST:+ $ARTIST}"
 +
-@@ -115 +238 @@
+@@ -115 +278 @@
 -ENCODED=$(echo "$TERM" | awk 'BEGIN {
 +ENCODED=$(echo "$QTERM" | awk 'BEGIN {
-@@ -132 +255 @@
+@@ -132 +295 @@
 -echo "[search] Querying Spotify API: term='$TERM', type='$TYPE'..." >> "$LOG"
 +echo "[search] Querying Spotify API: term='$TERM'${ARTIST:+ artist='$ARTIST'}, type='$TYPE'..." >> "$LOG"
-@@ -192,0 +316,28 @@
+@@ -148 +311 @@
+-    SEARCH_TERM="$TERM" awk -v censor="$CENSORSHIP" '
++    SEARCH_TERM="$TERM" LC_ALL=ru_RU.UTF-8 $GAWK -v censor="$CENSORSHIP" '
+@@ -189 +352,2 @@
+-        if (best_uri != "") print best_uri
++        # "weak": not one query word in the title or the artists
++        if (best_uri != "") print best_uri (best_score > 0 ? "" : " weak")
+@@ -193 +357,59 @@
+-if [ "$TYPE" = "track" ]; then
 +# Albums: best match of the album title, compared as is and transliterated
 +# (Alice hears "OTD" as "отд"); Spotify's own order breaks ties.
 +pick_album() {
@@ -175,10 +236,54 @@
 +    END { if (uri != "") print uri }'
 +}
 +
-@@ -194,0 +346,2 @@
++# "включи the smile" without "песню": a band called exactly that wins over
++# songs with the words in the title ("The Smiler Refix")
++if [ "$TYPE" = "track" ] && [ -z "$SONG" ]; then
++    A_RESP=$($CURL_BIN $CURL_OPTS "https://api.spotify.com/v1/search?q=$ENCODED&type=artist&limit=3" \
++        -H "Authorization: Bearer $TOKEN")
++    URI=$(printf '%s' "$A_RESP" | $JQ -r '.artists.items[]? | select(. != null) | [.uri, .name] | @tsv' |
++        SEARCH_TERM="$TERM" LC_ALL=ru_RU.UTF-8 $GAWK -F'\t' '
++        function norm(s,   i, c, o) {
++            s = tolower(s); o = ""
++            for (i = 1; i <= length(s); i++) {
++                c = substr(s, i, 1)
++                if (c in T) c = T[c]
++                if (c ~ /[a-z0-9]/) o = o c
++            }
++            return o
++        }
++        BEGIN {
++            n = split("а=a|б=b|в=v|г=g|д=d|е=e|ё=e|ж=zh|з=z|и=i|й=y|к=k|л=l|м=m|н=n|о=o|п=p|р=r|с=s|т=t|у=u|ф=f|х=h|ц=c|ч=ch|ш=sh|щ=sch|ъ=|ы=y|ь=|э=e|ю=yu|я=ya", m, "|")
++            for (i = 1; i <= n; i++) { split(m[i], kv, "="); T[kv[1]] = kv[2] }
++            q = norm(ENVIRON["SEARCH_TERM"])
++        }
++        q != "" && norm($2) == q { print $1; exit }')
++    if [ -n "$URI" ]; then
++        echo "[search] '$TERM' is an artist: $URI" >> "$LOG"
++        SEARCH_RESP=$A_RESP
++    fi
++fi
++
++if [ -n "$URI" ]; then
++    :
++elif [ "$TYPE" = "track" ]; then
+@@ -194,0 +417,3 @@
++    case "$URI" in *" weak") WEAK=1; URI=${URI% weak} ;; esac
 +elif [ "$TYPE" = "album" ]; then
 +    URI=$(printf '%s' "$SEARCH_RESP" | pick_album)
-@@ -211,3 +364,8 @@
+@@ -204,0 +430 @@
++    case "$URI" in *" weak") WEAK=1; URI=${URI% weak} ;; esac
+@@ -209,0 +436,9 @@
++# Nothing found, or a track that shares no word with the request: hand the
++# phrase to an optional smarter helper (an assistant that knows "песня из
++# финала сериала X"), if one is installed
++FALLBACK=/data/opt/media/search-fallback.sh
++if { [ -z "$URI" ] || [ -n "$WEAK" ]; } && [ -x "$FALLBACK" ]; then
++    echo "[search] weak or no match for '$TERM', handing '$QUERY' to $FALLBACK" >> "$LOG"
++    exec "$FALLBACK" "$QUERY"
++fi
++
+@@ -211,3 +446,8 @@
 -    echo "[search] SUCCESS: Found URI '$URI' -> sending to Soloist" >> "$LOG"
 -    run_soloist ctl -w 127.0.0.1:9090 activate >/dev/null 2>&1 || true
 -    run_soloist ctl -w 127.0.0.1:9090 play "$URI"
@@ -190,7 +295,7 @@
 +          (.playlists.items[]? | select(. != null and .uri == $u) | "плейлист «\(.name)»") ]
 +        | first // empty' 2>/dev/null)
 +    play_uri "$URI" "Включаю${WHAT:+: $WHAT}"
-@@ -216,2 +374 @@
+@@ -216,2 +456 @@
 -    run_soloist ctl -w 127.0.0.1:9090 activate >/dev/null 2>&1 || true
 -    run_soloist ctl -w 127.0.0.1:9090 play
 +    say "Не нашла «$TERM» в Спотифай"

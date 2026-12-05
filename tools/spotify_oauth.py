@@ -1,10 +1,15 @@
 """One-time Spotify login: get a refresh token with read-only access to the
-user's playlists, and append it to the keys file. Never prints secrets."""
+user's playlists, the right to like tracks, edit playlists, see what played
+and restore playback after a restart, and append it to the keys file.
+Never prints secrets."""
 import base64, http.server, json, secrets, sys, urllib.parse, urllib.request
 
 KEYS = sys.argv[1]
 REDIRECT = "http://127.0.0.1:8888/callback"
-SCOPES = "playlist-read-private playlist-read-collaborative"
+SCOPES = ("playlist-read-private playlist-read-collaborative"
+          " user-library-read user-library-modify"
+          " user-read-playback-state user-modify-playback-state"
+          " user-read-recently-played playlist-modify-private playlist-modify-public")
 
 env = dict(l.strip().split("=", 1) for l in open(KEYS) if "=" in l)
 cid, csec = env["CLIENT_ID"], env["CLIENT_SECRET"]

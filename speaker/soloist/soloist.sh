@@ -38,10 +38,12 @@ start() {
     . "$D/etc/keys.env"
     [ -n "$SPAK" ] || { echo "no SPAK in $D/etc/keys.env" >&2; return 1; }
     # glibc.pthread.rseq=0: kernel 4.9 has no rseq and logs every attempt.
+    # malloc: one arena per thread (18 threads) and freed memory kept around
+    # make Soloist grow ~1 MB a minute; two arenas, giving memory back sooner.
     # -i: start at the speaker's current volume, not override it (volume-sync.sh)
     HOME=$D/data \
     APULSE_PLAYBACK_DEVICE=plughw:Loopback,0,0 \
-    GLIBC_TUNABLES=glibc.pthread.rseq=0 \
+    GLIBC_TUNABLES=glibc.pthread.rseq=0:glibc.malloc.arena_max=2:glibc.malloc.trim_threshold=262144 \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     start-stop-daemon -S -b -m -p "$RUN/soloist.pid" -x /bin/sh -- \
       -c 'exec "$@" >>'"$LOG"' 2>&1' sh \
@@ -72,11 +74,15 @@ start() {
   if ! alive nowplay && [ -x /data/opt/media/now-playing.sh ]; then
     start-stop-daemon -S -b -m -p "$RUN/nowplay.pid" -x /data/opt/media/now-playing.sh
   fi
+  # "поставь лайк", "включи радио", "включи перемешивание" for the current track
+  if ! alive voice && [ -x /data/opt/media/spotify-voice.sh ]; then
+    start-stop-daemon -S -b -m -p "$RUN/voice.pid" -x /data/opt/media/spotify-voice.sh
+  fi
 }
 
 stop() {
   # guard: its "soloist ctl trace" child exits by itself once Soloist is gone
-  for n in nowplay volsync duck guard bridge soloist; do
+  for n in voice nowplay volsync duck guard bridge soloist; do
     alive $n && kill "$(cat "$RUN/$n.pid")" 2>/dev/null
     rm -f "$RUN/$n.pid"
   done
@@ -96,7 +102,7 @@ case "$1" in
   stop)    stop ;;
   restart) stop; sleep 1; start ;;
   status)
-    for n in soloist bridge loop guard duck volsync nowplay; do
+    for n in soloist bridge loop guard duck volsync nowplay voice; do
       if alive $n; then echo "$n: running ($(cat "$RUN/$n.pid"))"; else echo "$n: stopped"; fi
     done ;;
   *) echo "usage: $0 start|stop|restart|status"; exit 1 ;;

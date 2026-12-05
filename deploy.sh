@@ -36,12 +36,14 @@ $A shell '/data/opt/soloist/soloist.sh stop 2>/dev/null; /data/opt/airplay/airpl
 $A push "$STAGE/media/bin" /data/opt/media/ >/dev/null
 $A push "$HERE/speaker/media/duck.sh" /data/opt/media/duck.sh >/dev/null
 $A push "$HERE/speaker/media/now-playing.sh" /data/opt/media/now-playing.sh >/dev/null
+$A push "$HERE/speaker/media/spotify-voice.sh" /data/opt/media/spotify-voice.sh >/dev/null
 $A push "$HERE/speaker/media/asoundrc" /data/opt/media/.asoundrc >/dev/null
 $A push "$STAGE/soloist/." /data/opt/soloist/ >/dev/null
 $A push "$HERE/speaker/soloist/soloist-wrapper" /data/opt/soloist/bin/soloist >/dev/null
 $A push "$HERE/speaker/soloist/soloist.sh" /data/opt/soloist/soloist.sh >/dev/null
 $A push "$HERE/speaker/soloist/airplay-guard.sh" /data/opt/soloist/scripts/airplay-guard.sh >/dev/null
 $A push "$HERE/speaker/soloist/volume-sync.sh" /data/opt/soloist/scripts/volume-sync.sh >/dev/null
+$A push "$HERE/speaker/soloist/resume.sh" /data/opt/soloist/scripts/resume.sh >/dev/null
 $A push "$KEYS" /data/opt/soloist/etc/keys.env >/dev/null
 $A push "$STAGE/airplay/bin" /data/opt/airplay/ >/dev/null
 for f in shairport.conf dbus.conf avahi.conf; do
